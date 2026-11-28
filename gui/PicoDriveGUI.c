@@ -10,6 +10,7 @@
 #include <intuition/screens.h>
 #include <graphics/text.h>
 #include <dos/dos.h>
+#include <dos/dostags.h>
 #include <libraries/gadtools.h>
 #include <libraries/asl.h>
 #include <proto/exec.h>
@@ -144,7 +145,7 @@ static int open_window(void) {
         WA_PubScreen,screen,WA_Gadgets,gadgets,
         WA_IDCMP,IDCMP_CLOSEWINDOW|IDCMP_GADGETUP|IDCMP_REFRESHWINDOW,
         WA_Flags,WFLG_CLOSEGADGET|WFLG_DRAGBAR|WFLG_DEPTHGADGET|WFLG_ACTIVATE|
-                 WFLG_SMART_REFRESH,TAG_DONE);
+                 WFLG_SIMPLE_REFRESH,TAG_DONE);
  if(!win)goto fail;
  GT_RefreshWindow(win,NULL);
  return 1;
@@ -211,7 +212,7 @@ static const char *getoptvalue(int p,int o) {
 }
 static int append(char *cmd,size_t cap,const char *s) {
  size_t n=strlen(cmd),m=strlen(s);
- if(n+m+1>=cap)return 0;
+ if(n>=cap || m>=cap-n)return 0;
  memcpy(cmd+n,s,m+1);return 1;
 }
 static int quote(char *cmd,size_t cap,const char *arg) {
@@ -230,40 +231,61 @@ static void message(const char *msg) {
  struct EasyStruct es={sizeof(struct EasyStruct),0,(STRPTR)"PicoDriveGUI",(STRPTR)msg,(STRPTR)"OK"};
  EasyRequestArgs(win,&es,NULL,NULL);
 }
-static int path_exists(const char *path) {
- BPTR lock=Lock((STRPTR)path,ACCESS_READ);
- if(!lock)return 0;
- UnLock(lock);return 1;
-}
-static void launch(void) {
- char cmd[MAXCMD],tmp[96];
- int p,o,result;
- capture_paths();
- if(!rom[0]){message("Click SELECT ROM and choose a Mega Drive game first.");return;}
- if(!path_exists(rom)){message("ROM not found. Click SELECT ROM to choose it again.");return;}
- if(!exe[0]||!path_exists(exe)){message("Emulator not found. Click Choose emulator and select PicoDriveRGB.");return;}
+static int build_command(char *cmd,size_t cap) {
+ char tmp[96];
+ int p,o;
+ if(!cap||!rom[0]||!exe[0])return 0;
  cmd[0]=0;
- if(!quote(cmd,sizeof(cmd),exe)){message("Emulator path too long.");return;}
+ if(!quote(cmd,cap,exe))return 0;
  for(p=0;p<4;p++)for(o=0;o<6;o++) {
     if(!getoptname(p,o))continue;
     if((p==0&&o==4)||(p==2&&o==3)||(p==3&&o==0)) {
        if((p==0&&o==4&&values[p][o]&&values[0][0]==5)||(p==2&&o==3&&values[p][o])||
           (p==3&&o==0&&!values[p][o])) {
           const char *flag=p==0?" --window":p==2?" --joydebug":" --nosound";
-          if(!append(cmd,sizeof(cmd),flag)){message("Command too long.");return;}
+          if(!append(cmd,cap,flag))return 0;
        }
     } else {
        snprintf(tmp,sizeof(tmp)," --%s=%s",getoptname(p,o),getoptvalue(p,o));
-       if(!append(cmd,sizeof(cmd),tmp)){message("Command too long.");return;}
+       if(!append(cmd,cap,tmp))return 0;
     }
  }
- if(!append(cmd,sizeof(cmd)," ")||!quote(cmd,sizeof(cmd),rom)){message("ROM path too long.");return;}
- /* Shut the launcher window before opening a full-screen Amiga display.
-  * The child returns to the launcher when it exits (ESC / Ctrl+C). */
+ return append(cmd,cap," ")&&quote(cmd,cap,rom);
+}
+static int path_exists(const char *path) {
+ BPTR lock=Lock((STRPTR)path,ACCESS_READ);
+ struct FileInfoBlock *fib;
+ int ok=0;
+ if(!lock)return 0;
+ fib=(struct FileInfoBlock *)AllocDosObject(DOS_FIB,NULL);
+ if(fib) {
+   ok=Examine(lock,fib)&&fib->fib_DirEntryType<0;
+   FreeDosObject(DOS_FIB,fib);
+ }
+ UnLock(lock);return ok;
+}
+static void launch(void) {
+ char cmd[MAXCMD];
+ LONG result;
+ BPTR in=Input(),outfh=Output(),console=0;
+ capture_paths();
+ if(!rom[0]){message("Click SELECT ROM and choose a Mega Drive game first.");return;}
+ if(!path_exists(rom)){message("ROM file not found. Click SELECT ROM to choose it again.");return;}
+ if(!exe[0]||!path_exists(exe)){message("Emulator file not found. Click Choose emulator and select PicoDriveRGB.");return;}
+ if(!build_command(cmd,sizeof(cmd))){message("Invalid or too long ROM/emulator path.");return;}
+ /* Workbench launch needs real DOS streams, even without a parent CLI. */
+ if(!Cli() || !in || !outfh) {
+   console=Open((STRPTR)"CON:0/20/600/100/PicoDrive game/AUTO/CLOSE",MODE_NEWFILE);
+   if(!console){message("Cannot open the PicoDrive console.");return;}
+   in=outfh=console;
+ }
  close_window();
  printf("[PicoDriveGUI] launching: %s\n",cmd);
  fflush(stdout);
- result=system(cmd);printf("[PicoDriveGUI] emulator exit status: %d\n",result);
+ result=SystemTags((STRPTR)cmd,SYS_Input,in,SYS_Output,outfh,
+                   SYS_Asynch,FALSE,TAG_DONE);
+ if(console)Close(console);
+ printf("[PicoDriveGUI] emulator exit status: %ld\n",(long)result);
  if(!open_window())done=1;
  else if(result!=0)message("PicoDrive exited with an error. Check the ROM, emulator and Shell output.");
 }
@@ -316,6 +338,7 @@ int main(void) {
  if(!visual){UnlockPubScreen(NULL,screen);CloseLibrary(AslBase);CloseLibrary(GadToolsBase);CloseLibrary((struct Library *)IntuitionBase);return 20;}
  default_exe_path();
  load();
+ if(!path_exists(exe))default_exe_path();
  if(!open_window()){done=1;}
  while(!done && win) {
    signal=Wait(1UL<<win->UserPort->mp_SigBit);
