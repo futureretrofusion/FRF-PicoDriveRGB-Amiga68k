@@ -2,13 +2,13 @@
 
 PicoDriveGUI is a **separate AmigaOS 3.x 68020+ native GadTools program**. It does not modify the emulator executable. It opens on Workbench, selects a Mega Drive ROM and an installed PicoDriveRGB executable, lets you configure every v0.2.21 CLI option, and starts the emulator. When the game exits, the launcher window returns.
 
-**v0.2 hardware-testing build.** AmigaOS 68k cross-compile/link and host command-generator tests passed (49 selectable settings). Workbench rendering, ASL file selection and actual ROM launch still require physical Amiga/Emu68 verification. No ROMs are distributed.
+**v0.3 hardware-testing build.** AmigaOS 68k cross-compile/link, host layout audit and host command-generator tests passed (49 selectable settings). Workbench rendering, ASL file selection and actual ROM launch still require physical Amiga/Emu68 verification. No ROMs are distributed.
 
 ## Installation
 
-Copy **PicoDriveGUI** and **PicoDriveRGB_v0.2.21_JOYFIX** to the same Amiga directory (or select the executable from its actual location). Run PicoDriveGUI from the CLI, or launch it from Workbench after providing a suitable icon. Click **SELECT ROM...** to choose an .md/.bin/.gen game, then **PLAY GAME**. Both controls are always visible. Use **Choose emulator** if the executable is not found.
+Copy **PicoDriveGUI** and **PicoDriveRGB_v0.2.21_JOYFIX** to the same Amiga directory (or select the executable from its actual location). Run PicoDriveGUI from the CLI, or launch it from Workbench after providing a suitable icon. Click **Browse ROM...** to choose an .md/.bin/.gen game, then **Play Game**. Both controls are always visible. Use **Choose emulator** if the executable is not found.
 
-The compact two-column layout uses Topaz 8 and is designed for a 640x200 or larger Workbench screen (including native PAL and RTG). It uses GadTools and asl.library; no MUI or Reaction dependencies.
+The new single-column settings layout has four named page buttons (Video, Performance, Controllers, Audio), an active-page marker, measured label widths and wide cycle gadgets. It fits 640x256 native PAL using Topaz 8, and uses a wider layout with the measured desktop font on suitable RTG screens. It verifies actual window borders before presenting the GUI. It uses GadTools and asl.library; no MUI or Reaction dependencies.
 
 ### Pages
 
@@ -17,7 +17,7 @@ The compact two-column layout uses Topaz 8 and is designed for a 640x200 or larg
 - **Input**: Mega Drive 3/6-button pad; joystick backend auto/direct/lowlevel/gameport; physical Amiga port 2/1; joystick debug.
 - **Audio**: audio enabled/disabled; 44100/22050 Hz.
 
-The ROM and emulator paths remain visible on every page. **Save preferences** writes `PicoDriveGUI.prefs` beside the launcher. **Restore defaults** resets settings (but retains the selected paths). **PLAY GAME** closes the launcher window, runs PicoDriveRGB, then restores the launcher when PicoDrive exits (ESC or Ctrl+C). The launcher uses synchronous AmigaDOS SystemTags with valid input/output streams; Workbench launches open a console if needed. The launch command is logged to the CLI for troubleshooting. The selected ROM and executable must be existing files.
+The ROM and emulator paths remain visible on every page. **Save settings** writes `PicoDriveGUI.prefs` beside the launcher. **Reset defaults** resets settings (but retains the selected paths). **Play Game** closes the launcher window, runs PicoDriveRGB, then restores the launcher when PicoDrive exits (ESC or Ctrl+C). The launcher uses synchronous AmigaDOS SystemTags with valid input/output streams; Workbench launches open a console if needed. The launch command is logged to the CLI for troubleshooting. The selected ROM and executable must be existing files.
 
 The GUI does not yet offer game-library artwork, an on-screen FPS meter, or an explicit RTG 60 Hz selection because those features are not present in the v0.2.21 emulator CLI.
 
@@ -30,9 +30,13 @@ The GUI does not yet offer game-library artwork, an on-screen FPS meter, or an e
 Or build to an explicit destination:
 
 ```sh
-./gui/build.sh /home/fff2025/Downloads/PicoDriveGUI_v0.2
+./gui/build.sh /home/fff2025/Downloads/PicoDriveGUI_v0.3
 ```
 
-Run the host command-generation regression test with `python3 tests/test_gui_launch.py`.
+Run the host command-generation regression test with `python3 tests/test_gui_launch.py` and `python3 tests/test_gui_layout.py`.
 
 Requires the AmigaOS cross compiler at `/opt/amiga/bin/m68k-amigaos-gcc` (or set `AMIGA_CC`).
+
+## Astra 6.2 review
+
+Two authenticated Guardian consultations recommended measuring actual font widths, one setting per row, clear page buttons, larger cycle controls, native/RTG layout preflight, safe message reply and window teardown, and checking actual Intuition borders. These were incorporated. The host geometry audit covers 640x256, 800x600, 1024x768 and 1280x720; it is not a substitute for a real Workbench rendering test.
